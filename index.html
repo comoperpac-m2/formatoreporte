@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CAPTURA GEO-REFERENCIADA</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 15px; background-color: #f4f4f9; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        input, textarea, button { width: 100%; padding: 10px; margin-bottom: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button { background-color: #4CAF50; color: white; border: none; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #45a049; }
+        input[readonly] { background-color: #e9e9e9; }
+        .coordenadas { display: flex; gap: 10px; }
+        .coordenadas input { flex: 1; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>📝 FICHA DE CAMPO</h1>
+
+        <p>⚠️ **PASO 1:** PULSA "OBTENER UBICACIÓN" Y **PERMITE** EL ACCESO A TU POSICIÓN.</p>
+
+        <button type="button" onclick="obtenerUbicacion()">🔄 OBTENER UBICACIÓN Y HORA</button>
+
+        <form id="datosForm">
+            <label for="fecha">FECHA:</label>
+            <input type="text" id="fecha" readonly>
+
+            <label for="hora">HORA:</label>
+            <input type="text" id="hora" readonly>
+
+            <h3>📍 COORDENADAS DECIMALES</h3>
+            <div class="coordenadas">
+                <input type="text" id="coord_x" placeholder="X (LATITUD)" readonly required>
+                <input type="text" id="coord_y" placeholder="Y (LONGITUD)" readonly required>
+            </div>
+
+            <label for="lugar">LUGAR (NOMBRE O REFERENCIA):</label>
+            <input type="text" id="lugar" required oninput="convertToUppercase(this)">
+
+            <label for="informacion">INFORMACIÓN DE INTERÉS:</label>
+            <textarea id="informacion" rows="3" oninput="convertToUppercase(this)"></textarea>
+            
+            <label for="fotografia">FOTOGRAFÍA (SUBE LA FOTO PARA ADJUNTAR):</label>
+            <input type="file" id="fotografia" accept="image/*" capture="camera">
+            
+            <button type="submit">🚀 ENVIAR DATOS AL FORMULARIO DE GOOGLE</button>
+        </form>
+    </div>
+
+    <script>
+        // *** FUNCIÓN PARA CONVERTIR A MAYÚSCULAS ***
+        function convertToUppercase(element) {
+            element.value = element.value.toUpperCase();
+        }
+
+        // *** 1. CONFIGURACIÓN DEL FORMULARIO DE GOOGLE ***
+        const GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLScMaT2YTK1GNVkETp8Tn3sNc6oVERPnB8shczuJee5rMEt1uw/viewform?';
+
+        // ¡IMPORTANTE! REEMPLAZA ESTOS IDs CON LOS REALES DE TU FORMULARIO
+        const ENTRY_ID = {
+            FECHA: 'entry.1254673521',      // ID ESPECÍFICO PARA EL CAMPO FECHA
+            HORA: 'entry.637340553',       // ID ESPECÍFICO PARA EL CAMPO HORA
+            LUGAR: 'entry.1246110507',      
+            INFO:  'entry.97949210',      
+            LATITUD: 'entry.932663465',    
+            LONGITUD: 'entry.1197380447',   
+        };
+
+        // Función para establecer fecha y hora
+        function actualizarFechaHora() {
+            const ahora = new Date();
+            // FECHA Y HORA SIEMPRE SE MUESTRAN EN MAYÚSCULAS
+            const fechaStr = ahora.toLocaleDateString('es-ES').toUpperCase();
+            const horaStr = ahora.toLocaleTimeString('es-ES', {hour: '2-digit', minute:'2-digit', second:'2-digit'}).toUpperCase(); 
+            
+            document.getElementById('fecha').value = fechaStr;
+            document.getElementById('hora').value = horaStr;
+            
+            return { fecha: fechaStr, hora: horaStr };
+        }
+        
+        // *** 2. GEOLOCALIZACIÓN (CON SINCRONIZACIÓN DE HORA) ***
+        function obtenerUbicacion() {
+            // 1. ACTUALIZAR HORA Y FECHA INMEDIATAMENTE AL PRESIONAR EL BOTÓN
+            actualizarFechaHora(); 
+            
+            if (!navigator.geolocation) {
+                alert("LA GEOLOCALIZACIÓN NO ES COMPATIBLE CON ESTE DISPOSITIVO.");
+                return;
+            }
+
+            document.getElementById('coord_x').value = 'CARGANDO...';
+            document.getElementById('coord_y').value = 'CARGANDO...';
+
+            navigator.geolocation.getCurrentPosition(
+                (posicion) => {
+                    // COORDENADAS SE CONVIERTEN A STRING Y LUEGO A MAYÚSCULAS
+                    const latitud = posicion.coords.latitude.toFixed(6).toUpperCase(); 
+                    const longitud = posicion.coords.longitude.toFixed(6).toUpperCase();
+                    document.getElementById('coord_x').value = latitud;
+                    document.getElementById('coord_y').value = longitud;
+                }, 
+                (error) => {
+                    alert(`ERROR DE GEOLOCALIZACIÓN: ${error.message}. POR FAVOR, ACTIVE SU UBICACIÓN.`);
+                    document.getElementById('coord_x').value = 'ERROR';
+                    document.getElementById('coord_y').value = 'ERROR';
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        }
+
+        // *** 3. ENVÍO DE DATOS A GOOGLE FORMS ***
+        document.getElementById('datosForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            // 1. Recoger datos y asegurarse de que estén en MAYÚSCULAS
+            // .toUpperCase() se aplica a todos los valores ANTES de construir la URL.
+            const lat = document.getElementById('coord_x').value.toUpperCase();
+            const lon = document.getElementById('coord_y').value.toUpperCase();
+            const lugar = document.getElementById('lugar').value.toUpperCase();
+            const info = document.getElementById('informacion').value.toUpperCase();
+            const fecha = document.getElementById('fecha').value.toUpperCase(); 
+            const hora = document.getElementById('hora').value.toUpperCase();   
+
+            // 2. Validación mínima
+            if (lat.includes('CARGANDO') || lat.includes('ERROR') || lat === '') {
+                alert("POR FAVOR, PULSA EL BOTÓN 'OBTENER UBICACIÓN' ANTES DE ENVIAR.");
+                return;
+            }
+            if (fecha === '' || hora === '') {
+                alert("LA FECHA U HORA ESTÁN VACÍAS. PULSA 'OBTENER UBICACIÓN' NUEVAMENTE.");
+                return;
+            }
+            
+            // 3. Codificar los datos para la URL 
+            const params = new URLSearchParams();
+            params.append(ENTRY_ID.FECHA, fecha);     
+            params.append(ENTRY_ID.HORA, hora);       
+            params.append(ENTRY_ID.LATITUD, lat);
+            params.append(ENTRY_ID.LONGITUD, lon);
+            params.append(ENTRY_ID.LUGAR, lugar);
+            params.append(ENTRY_ID.INFO, info);
+            
+            // 4. Construir la URL completa
+            const urlFinal = `${GOOGLE_FORM_URL}${params.toString()}`;
+
+            // 5. Abrir el Formulario de Google con los datos precargados
+            window.open(urlFinal, '_blank');
+            
+            // INSTRUCCIÓN CLAVE:
+            alert("✅ DATOS PRECARGADOS. ¡AHORA ADJUNTA LA FOTO Y PULSA EL BOTÓN 'ENVIAR' EN LA NUEVA PESTAÑA DEL FORMULARIO DE GOOGLE PARA FINALIZAR EL REGISTRO!");
+
+            // Reiniciar el formulario
+            document.getElementById('datosForm').reset();
+        });
+
+    </script>
+</body>
+</html>
